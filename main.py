@@ -10,8 +10,10 @@ import math
 from PIL import Image, ImageDraw, ImageFont, ImageTk, ImageGrab #instruments images
 
 # settings
-debugMode = True
+debugMode = False
 autoStart = False
+UDP_IP = "127.0.0.1"
+UDP_PORT = 55278
 
 #window sizes and positions
 SizeInstrument1X, SizeInstrument1Y, Instrument1X, Instrument1Y = 1920, 1080, 0, 0
@@ -40,8 +42,8 @@ Positions = {
     "LXPostScale" : 2.0,
 }
 
-keymap = { # first line is key from keyboard libary, second is referce to mission index`
-    #TODO fixed description to file 
+keymap = {
+    # format is "Key to press": "Index of mission in folder.missiontype(default custom multiplayer nextpage quit or vr).self.description of the button"
     "1": "0.default.Omschrijvingstekst",
     "2": "1.default.Omschrijvingstekst",
     "3": "2.default.Omschrijvingstekst",
@@ -51,10 +53,10 @@ keymap = { # first line is key from keyboard libary, second is referce to missio
     "7": "6.default.Omschrijvingstekst",
     "8": "7.default.Omschrijvingstekst",
     "9": "8.default.Omschrijvingstekst",
-    "+": "0.custom",
-    "]": "0.VR",
-    "-": "0.nextpage",
-    "`": "0.quit",
+    "+": "0.custom. ",
+    "]": "0.VR.",
+    "-": "0.nextpage.",
+    "`": "0.quit.",
 }
 
 keymapCustom = {
@@ -69,6 +71,8 @@ keymapCustom = {
 buttonCount = keymap.__len__()
 global inGame
 inGame = False
+global InitValues
+InitValues = True #allow instruments to be set to 0
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 FreeFlightIMG = os.path.join(BASE_DIR, "assets", "FREEFLIGHT.png")
@@ -82,11 +86,10 @@ FolderIMG = os.path.join(BASE_DIR, "assets", "FOLDER.png")
 OkIMG = os.path.join(BASE_DIR, "assets", "OK.png")
 StartIMG = os.path.join(BASE_DIR, "assets", "START.png")
 NameIMG = os.path.join(BASE_DIR, "assets", "NAME.png")
-Arialfont = ImageFont.truetype("arial.ttf", 60) # load a font for PILLOW
+Arialfont = ImageFont.truetype("arial.ttf", 60)
+ArialfontSmall = ImageFont.truetype("arial.ttf", 40)
 hwndString = win32gui.FindWindow(None, "LXSim v9.0.24")
 
-
-# get the name of the flightplan on each index to display on button
 def gatherFileNameFPLN(index):
     docs_path = os.path.join(os.path.expanduser("~"), "Documents/Condor3/FlightPlans/lessons")
 
@@ -105,220 +108,7 @@ def gatherFileNameFPLN(index):
 
     return files[index] # return corresponding file name
 
-class EditCustomTaskGUI(ctk.CTkToplevel):
-    def __init__(self, *args, fg_color = None, **kwargs):
-        super().__init__(*args, fg_color=fg_color, **kwargs)
-        self.geometry("400x600+750+75")
-        print("Custom Task GUI opened")
-        self.title("Edit Custom Task")
-
-
-        # ** SAME AS DEFAULT GUI BUT FOR CUSTOM TASKS **
-        # just with a small mod for custom menu
-        # TODO REMAKE THIS SYSTEM TO BE MODULAR
-
-        buttonCountCustom = keymapCustom.__len__()
-        for i in range(buttonCountCustom): # make corresponding amount of buttons
-            self.index = ctk.CTkButton(self, text=f"{i}", width=50, height=50, command=lambda i=i: self.ButtonClick(i))
-            self.text = ctk.CTkButton(self, text=f"{i}", height=50, command=lambda i=i: self.ButtonClick(i))
-
-            self.text.grid(row=i+1, column=1, padx=10, pady=10)
-            self.index.grid(row=i+1, column=0, padx=10, pady=10)
-
-            for key, value in keymapCustom.items(): # loop through each keymap item and check if it matches index
-                if value.split(".")[1] == "Aircraft" and i == list(keymapCustom.keys()).index(key):
-                    self.index.configure(text=f"{key}")
-                    self.text.configure(text=f"Aircraft Selection")
-                if value.split(".")[1] == "Scenery" and i == list(keymapCustom.keys()).index(key):
-                    self.index.configure(text=f"{key}")
-                    self.text.configure(text=f"Scenery Selection")
-                if value.split(".")[1] == "Weather" and i == list(keymapCustom.keys()).index(key):
-                    self.index.configure(text=f"{key}")
-                    self.text.configure(text=f"Weather Selection")
-                if value.split(".")[1] == "Extra" and i == list(keymapCustom.keys()).index(key):
-                    self.index.configure(text=f"{key}")
-                    self.text.configure(text=f"Extra options")
-                if value.split(".")[1] == "Exit" and i == list(keymapCustom.keys()).index(key):
-                    self.index.configure(text=f"{key}")
-                    self.text.configure(text=f"Exit Custom Task Menu")
-
-                if debugMode:
-                    print("button made")
-        #startTask("custom", 0)
-    
-    def ButtonClick(self, index):
-        print(f"Custom Task Button {index} clicked")
-        for key, value in keymapCustom.items():
-            if list(keymapCustom.keys()).index(key) == index:
-                type = value.split(".")[1]
-                if type == "Scenery":
-                    print("Scenery selection pressed")
-                    startTask("custom", 0)
-                    self.close()
-                elif type == "Aircraft":
-                    print("Aircraft selection pressed")
-                    startTask("custom", 1)
-                    self.close()
-                elif type == "Weather":
-                    print("Weather selection pressed")
-                    startTask("custom", 2)
-                    self.close()
-                elif type == "Extra":
-                    print("Extra options pressed")
-                    startTask("custom", 3)
-                    self.close()
-                elif type == "Exit":
-                    print("Exit pressed")
-                    self.close()
-                
-
-    def close(self):
-        self.destroy()
-        print('Custom Task GUI closed.')
-
-# the GUI class, responsible for creating the window and buttons
-class ShortcutGUI(ctk.CTkToplevel):
-    def __init__(self):
-        super().__init__()
-        self.geometry(f"400x{buttonCount*60+15}+100+25")
-        self.title("VEZC Condor Simulator")
-        #self.resizable(False, False)
-        self.resizable(True, True)
-
-        #frame for buttons
-        self.buttonFrame = ctk.CTkFrame(self)
-        self.buttonFrame.grid(row=1, column=0, padx=5, pady=(5,5), sticky="nsw")
-
-        # Title Label
-        self.title_label = ctk.CTkLabel(self, text="Launch Task", font=("Arial", 16, "bold"))
-        self.title_label.grid(row=0, column=0, padx=10, pady=(5,5), sticky="nsw")
-        
-        if autoStart:
-            startTask("default", 0)
-        #self.InstrumentGUI = InstrumentsGUI(self)
-
-        self.buttons = []
-        if not inGame:
-            for i in range(buttonCount):
-                blankIMG = Image.new("RGBA", (400,400), (0,0,0,0)) # create blank image for button
-                self.blankCTKIMG = ctk.CTkImage(light_image=blankIMG, size=(400,30))
-
-                indexBtn = ctk.CTkButton(self.buttonFrame, text=f"{i+1}", width=50, height=50, command=lambda i=i: self.button_click(i))
-                btn = ctk.CTkButton(self.buttonFrame, text="", width=200, height=50, command=lambda i=i: self.button_click(i), image=self.blankCTKIMG, fg_color="transparent")
-                description = ctk.CTkLabel(self.buttonFrame, text=f"", width=200, height=50, compound="left", anchor="w", justify="left", wraplength=100)
-
-                description.grid(row=i+1, column=2, padx=0, pady=0)
-                indexBtn.grid(row=i+1, column=0, padx=5, pady=0)
-                btn.grid(row=i+1, column=1, padx=5, pady=0)
-
-                #button text data backup (for if it fails)
-                if i <= buttonCount - 1:
-                    name = gatherFileNameFPLN(i)
-                    btn.configure(text=f"{name}")
-
-                self.MissionLOC = os.path.join(BASE_DIR, "assets", "MISSION.png")
-                img = Image.open(self.MissionLOC)
-                draw = ImageDraw.Draw(img)
-                
-                textcolor = (50,50,50)
-
-                for key, value in keymap.items(): # find button and change it to right index
-                    if value.split(".")[1] == "default" and i == list(keymap.keys()).index(key):
-                        indexBtn.configure(text=f"{int(key)}")
-                        draw.text((10,10), f"{gatherFileNameFPLN(i).replace(".fpl", "")}", font=Arialfont, fill=textcolor)
-                        #btn.configure(text=f"{gatherFileNameFPLN(i)}")
-                        description.configure(text=f"{value.split(".")[2]}")
-                    
-                    elif value == "0.nextpage" and i == list(keymap.keys()).index(key):
-                        indexBtn.configure(text=f"{key}")
-                        #btn.configure(text="Next Page")
-                        draw.text((10,10), "Next Page", font=Arialfont, fill=textcolor)
-                    
-                    elif value == "0.custom" and i == list(keymap.keys()).index(key):
-                        #custom image
-                        self.MissionLOC = os.path.join(BASE_DIR, "assets", "CUSTOMMISSION.png")
-                        img = Image.open(self.MissionLOC)
-                        draw = ImageDraw.Draw(img)
-
-                        indexBtn.configure(text=f"{key}")
-                        #btn.configure(text="Custom Task")
-                        draw.text((10,10), "Custom Task", font=Arialfont, fill=(255,255,255))
-
-                    elif value.split(".")[1] == "multiplayer" and i == list(keymap.keys()).index(key):
-                        #custom image
-                        self.MissionLOC = os.path.join(BASE_DIR, "assets", "MULTIPLAYERMISSION.png")
-                        img = Image.open(self.MissionLOC)
-                        draw = ImageDraw.Draw(img)
-
-                        indexBtn.configure(text=f"{key}")
-                        #btn.configure(text=f"Multiplayer {value.split('.')[0]}")
-                        draw.text((10,10), f"Multiplayer {value.split('.')[0]}", font=Arialfont, fill=textcolor)
-                    
-                    elif value == "0.quit" and i == list(keymap.keys()).index(key):
-                        indexBtn.configure(text=f"{key}")
-                        #btn.configure(text="Quit Condor")
-                        draw.text((10,10), "Quit Condor", font=Arialfont, fill=textcolor)
-                    
-                    elif value == "0.VR" and i == list(keymap.keys()).index(key):
-                        indexBtn.configure(text=f"{key}")
-                        #btn.configure(text="Toggle Vr Mode")
-                        draw.text((10,10), "Toggle Vr Mode", font=Arialfont, fill=textcolor)
-                
-                draw.text((0,0), "", font=Arialfont, fill=(255,255,255)) # backup text
-                self.MissionIMG = ctk.CTkImage(light_image=img, size=(200,50)) # convert to ctk image
-                btn.configure(image=self.MissionIMG, text="") # set button image
-
-                self.buttons.append(indexBtn)
-                self.buttons.append(btn)
-                
-                if debugMode:
-                    print(f"Button {i} added to GUI")
-                    print(buttonCount)  
-
-        if debugMode:
-            #print(pag.position())
-            #x, y = pag.position()
-            #print(pag.pixel(x, y))
-            pass
-    
-    # default button click function
-    def button_click(self, index):
-        if debugMode:
-            print("button click", index)
-
-        for key, value in keymap.items(): # for each item in keymap get key and value
-            if list(keymap.keys()).index(key) == index: # if match an index
-                print(f"Key {key} pressed")
-                type = value.split(".")[1]
-                index = int(value.split(".")[0]) - 2
-
-                if type == "default":
-                    print(f"Starting default task at index {index+2}")
-                    startTask("default", index)
-                elif type == "custom":
-                    print(f"Starting custom task at index {index}")
-                    self.customtask = EditCustomTaskGUI(self)
-                elif type == "multiplayer":
-                    print(f"Starting multiplayer task at index {index+2}")
-                    startTask("multiplayer", index)
-                elif type == "nextpage":
-                    print("Next page pressed")
-                    initwindow().run()
-                elif type == "quit":
-                    print("Quit pressed")
-                    os.system("taskkill /im Condor.exe /f")
-                elif type == "VR":
-                    print("VR mode pressed")
-                    startVRMode()
-
-    def close(self):
-        self.destroy()
-        print('Shortcut GUI closed.')
-                    
 def getUDPData():
-    UDP_IP = "127.0.0.1"
-    UDP_PORT = 55278
-
     sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     sock.bind((UDP_IP, UDP_PORT))
     sock.settimeout(0.01)  # avoid blocking
@@ -342,101 +132,10 @@ def getUDPData():
                     pass
                 if value != 0:
                     dataProcessed[key] = value
+    
+    if debugMode:
+        print("DEBUG: " + str(dataProcessed))
     return dataProcessed
-
-# TODO customm instruments for each aircraft 
-class InstrumentsGUI(ctk.CTkToplevel):
-    def __init__(self):
-        super().__init__()
-        if debugMode == True:
-            self.geometry(f"{SizeInstrument1X}x{SizeInstrument1Y}+{Instrument1X}+{Instrument1Y}")
-        else:
-            self.geometry(f"{SizeInstrument1X}x{SizeInstrument1Y}+{Instrument1X-1920}+{Instrument1Y}")
-            self.overrideredirect(True)
-        self.title("VEZC Instrument Panel")
-        self.resizable(False, False)
-
-        self.canvas = tk.Canvas(self, width=SizeInstrument1X, height=SizeInstrument1Y, bg="black", highlightthickness=0)
-        self.canvas.pack(fill="both", expand=True)
-        
-        self.AirspeedBackground = Image.open("C:\\Condor3\Gauges\speed-face.bmp").convert("RGBA")
-        self.AirspeedNeedle = Image.open(os.path.join(BASE_DIR, "assets", "airspeed-needle-1.png")).convert("RGBA")
-        self.AltitudeBackground = Image.open("C:\\Condor3\Gauges\height-face.bmp").convert("RGBA")
-        self.AltitudeNeedle = Image.open(os.path.join(BASE_DIR, "assets", "altitude-needle-1.png"))
-        self.AltitudeNeedle2 = Image.open(os.path.join(BASE_DIR, "assets", "altitude-needle-2.png"))
-        self.MechVarioBackground = Image.open("C:\\Condor3\Gauges\Vario-face.bmp").convert("RGBA").resize((512,512))
-        self.MechVarioNeedle = Image.open(os.path.join(BASE_DIR, "assets", "mechvario-needle-1.png"))
-        self.EvarioBackground = Image.open("C:\\Condor3\Gauges\evario-face.bmp").convert("RGBA").resize((512,512))
-        self.EvarioNeedle = Image.open(os.path.join(BASE_DIR, "assets", "evario-needle-1.png"))
-
-        self.LXCapture = Image.new("RGB", (Positions["LXPreSizeX"], Positions["LXPreSizeY"]), (0,0,0))
-        self.LXPhoto = ImageTk.PhotoImage(self.LXCapture)
-        self.LXImage = self.canvas.create_image(Positions["LXPreX"], Positions["LXPreY"], anchor="nw", image=self.LXPhoto)
-
-        self.Airspeed = Image.new("RGBA", (512,512), (0,0,0,0))
-        self.AirspeedPhoto = ImageTk.PhotoImage(self.Airspeed)
-        self.AirspeedImage = self.canvas.create_image(Positions["AirspeedX"], Positions["AirspeedY"], anchor="nw", image=self.AirspeedPhoto)
-
-        self.Altitude = Image.new("RGBA", (512,512), (0,0,0,0))
-        self.AltitudePhoto = ImageTk.PhotoImage(self.Altitude)
-        self.AltitudeImage = self.canvas.create_image(Positions["AltitmeterX"], Positions["AltitmeterY"], anchor="nw", image=self.AltitudePhoto)
-
-        self.MechVario = Image.new("RGBA", (512,512), (0,0,0,0))
-        self.MechVarioPhoto = ImageTk.PhotoImage(self.MechVario)
-        self.MechVarioImage = self.canvas.create_image(Positions["MechanicalVarioX"], Positions["MechanicalVarioY"], anchor="nw", image=self.MechVarioPhoto)
-
-        self.Evario = Image.new("RGBA", (512,512), (0,0,0,0))
-        self.EvarioPhoto = ImageTk.PhotoImage(self.Evario)
-        self.EvarioImage = self.canvas.create_image(Positions["EvarioX"], Positions["EvarioY"], anchor="nw", image=self.EvarioPhoto)
-
-        self.logicLoop()
-
-    def UpdateInstruments(self,):
-        # LX CAPTURE
-        if hwndString:
-            left = int(Positions["LXPreSizeX"]/15+5)
-            upper = int(Positions["LXPreSizeY"]/8)
-            width = int(left + 480)
-            height = int(upper + 640)
-            LXImg = ImageGrab.grab(window=hwndString) #capture window
-            self.LXPhoto.paste(LXImg)
-
-        # AIRSPEED
-        AirspeedImg = self.AirspeedNeedle.rotate(self.AirspeedNeedleValue, resample=Image.NEAREST, center=(256,256))
-        self.Airspeed.paste(self.AirspeedBackground)
-        self.Airspeed.paste(AirspeedImg, (0,0), AirspeedImg)
-        self.AirspeedPhoto.paste(self.Airspeed)
-
-        # ALTITUDE
-        AltitudeImg1 = self.AltitudeNeedle.rotate(self.AirspeedNeedleValue, resample=Image.NEAREST, center=(256,256))
-        AltitudeImg2 = self.AltitudeNeedle2.rotate(-self.AirspeedNeedleValue, resample=Image.NEAREST, center=(256,256))
-        self.Altitude.paste(self.AltitudeBackground)
-        self.Altitude.paste(AltitudeImg1, (0,0), AltitudeImg1)
-        self.Altitude.paste(AltitudeImg2, (0,0), AltitudeImg2)
-        self.AltitudePhoto.paste(self.Altitude)
-
-        # MECHANICAL VARIO
-        MechVarioImg = self.MechVarioNeedle.rotate(self.EvarioNeedleValue, resample=Image.NEAREST, center=(256,256))
-        self.MechVario.paste(self.MechVarioBackground)
-        self.MechVario.paste(MechVarioImg, (0,0), MechVarioImg)
-        self.MechVarioPhoto.paste(self.MechVario)
-
-        # EVARIO
-        EvarioImg = self.EvarioNeedle.rotate(self.EvarioNeedleValue, resample=Image.NEAREST, center=(256,256))
-        self.Evario.paste(self.EvarioBackground)
-        self.Evario.paste(EvarioImg, (0,0), EvarioImg)
-        self.EvarioPhoto.paste(self.Evario)
-
-
-    def logicLoop(self,):
-        data = getUDPData()
-        self.AirspeedNeedleValue = 180 + 90 * math.sin(time.time())#data["airspeed"]
-        self.AltitudeNeedleValue = 180 + 90 * math.sin(time.time())
-        self.EvarioNeedleValue = -90 + 90 * math.sin(time.time())
-
-        self.UpdateInstruments()
-        self.after(10, self.logicLoop)
-
 
 def locateIMG(SearchIMage, conf):
     image = None
@@ -515,7 +214,7 @@ def startTask(type, index):
         JoinLOC = locateIMG(JoinIMG, 0.9)
         pag.click(JoinLOC)  # click join button
 
-#TODO fix vrMode start
+#TODO finish vrMode start
 def startVRMode():
     #start condor in the right mode
     global inGame
@@ -533,6 +232,10 @@ def startVRMode():
 
     # open the right preset profile
 
+def quitGame():
+    os.system("taskkill /im Condor.exe /f")
+    os.system("taskkill /im LXsim.exe /f")
+    print("Task quit successfully.")
 
 #TODO add second page
 #TODO REWRITE
@@ -541,17 +244,351 @@ def keyboardPress(event):
     if event.event_type == "down":
         for i in keymap:
             if event.name == i:
-                index, mode = keymap.get(i, 0).split(".")
+                index, mode, description = keymap.get(i, 0).split(".")
                 if mode == "default" or mode == "custom" and inGame == False:
                     startTask(mode, int(index))
                 elif mode == "custom" and inGame == False:
                     pass
                 elif mode == "multiplayer" and inGame == False:
                     pass
-                elif mode == "quit" and inGame == True:
-                    os.system("taskkill /im Condor.exe /f")
-                    print("Task quit successfully.")
+                elif mode == "quit":
+                    quitGame()
                     inGame = False
+
+#TODO fix this class
+#BROKEN
+class EditCustomTaskGUI(ctk.CTkToplevel):
+    def __init__(self, *args, fg_color = None, **kwargs):
+        super().__init__(*args, fg_color=fg_color, **kwargs)
+        self.geometry("400x600+750+75")
+        print("Custom Task GUI opened")
+        self.title("Edit Custom Task")
+
+
+        # ** SAME AS DEFAULT GUI BUT FOR CUSTOM TASKS **
+        # just with a small mod for custom menu
+        # TODO REMAKE THIS SYSTEM TO BE MODULAR
+
+        buttonCountCustom = keymapCustom.__len__()
+        for i in range(buttonCountCustom): # make corresponding amount of buttons
+            self.index = ctk.CTkButton(self, text=f"{i}", width=50, height=50, command=lambda i=i: self.ButtonClick(i))
+            self.text = ctk.CTkButton(self, text=f"{i}", height=50, command=lambda i=i: self.ButtonClick(i))
+
+            self.text.grid(row=i+1, column=1, padx=10, pady=10)
+            self.index.grid(row=i+1, column=0, padx=10, pady=10)
+
+            for key, value in keymapCustom.items(): # loop through each keymap item and check if it matches index
+                if value.split(".")[1] == "Aircraft" and i == list(keymapCustom.keys()).index(key):
+                    self.index.configure(text=f"{key}")
+                    self.text.configure(text=f"Aircraft Selection")
+                if value.split(".")[1] == "Scenery" and i == list(keymapCustom.keys()).index(key):
+                    self.index.configure(text=f"{key}")
+                    self.text.configure(text=f"Scenery Selection")
+                if value.split(".")[1] == "Weather" and i == list(keymapCustom.keys()).index(key):
+                    self.index.configure(text=f"{key}")
+                    self.text.configure(text=f"Weather Selection")
+                if value.split(".")[1] == "Extra" and i == list(keymapCustom.keys()).index(key):
+                    self.index.configure(text=f"{key}")
+                    self.text.configure(text=f"Extra options")
+                if value.split(".")[1] == "Exit" and i == list(keymapCustom.keys()).index(key):
+                    self.index.configure(text=f"{key}")
+                    self.text.configure(text=f"Exit Custom Task Menu")
+
+                if debugMode:
+                    print("button made")
+        #startTask("custom", 0)
+    
+    def ButtonClick(self, index):
+        print(f"Custom Task Button {index} clicked")
+        for key, value in keymapCustom.items():
+            if list(keymapCustom.keys()).index(key) == index:
+                type = value.split(".")[1]
+                if type == "Scenery":
+                    print("Scenery selection pressed")
+                    startTask("custom", 0)
+                    self.close()
+                elif type == "Aircraft":
+                    print("Aircraft selection pressed")
+                    startTask("custom", 1)
+                    self.close()
+                elif type == "Weather":
+                    print("Weather selection pressed")
+                    startTask("custom", 2)
+                    self.close()
+                elif type == "Extra":
+                    print("Extra options pressed")
+                    startTask("custom", 3)
+                    self.close()
+                elif type == "Exit":
+                    print("Exit pressed")
+                    self.close()
+                
+
+    def close(self):
+        self.destroy()
+        print('Custom Task GUI closed.')
+
+# GUI for shortcuts
+class ShortcutGUI(ctk.CTkToplevel):
+    def __init__(self):
+        super().__init__()
+        self.geometry(f"400x{buttonCount*60+15}+100+25")
+        self.title("VEZC Condor Simulator")
+        #self.resizable(False, False)
+        self.resizable(True, True)
+
+        #Frame
+        self.buttonFrame = ctk.CTkFrame(self)
+        self.buttonFrame.grid(row=1, column=0, padx=5, pady=(5,5), sticky="nsw")
+
+        #Title Label
+        self.title_label = ctk.CTkLabel(self, text="Launch Task", font=("Arial", 16, "bold"))
+        self.title_label.grid(row=0, column=0, padx=10, pady=(5,5), sticky="nsw")
+        
+        if autoStart:
+            startTask("default", 0)
+        #self.InstrumentGUI = InstrumentsGUI(self)
+
+        self.buttons = []
+        if not inGame:
+            for i in range(buttonCount):
+                blankIMG = Image.new("RGBA", (400,400), (0,0,0,0)) # create blank image for button
+                self.blankCTKIMG = ctk.CTkImage(light_image=blankIMG, size=(400,30))
+
+                self.indexBtn = ctk.CTkButton(self.buttonFrame, text=f"{i+1}", width=50, height=50, command=lambda i=i: self.button_click(i))
+                self.btn = ctk.CTkButton(self.buttonFrame, text="", width=200, height=50, command=lambda i=i: self.button_click(i), image=self.blankCTKIMG, fg_color="transparent")
+                self.description = ctk.CTkLabel(self.buttonFrame, text=f"", width=200, height=50, compound="left", anchor="w", justify="left", wraplength=100)
+
+                self.description.grid(row=i+1, column=2, padx=0, pady=0)
+                self.indexBtn.grid(row=i+1, column=0, padx=5, pady=0)
+                self.btn.grid(row=i+1, column=1, padx=5, pady=0)
+
+                #button text data backup (for if it fails)
+                if i <= buttonCount - 1:
+                    name = gatherFileNameFPLN(i)
+                    self.btn.configure(text=f"{name}")
+
+                self.MissionLOC = os.path.join(BASE_DIR, "assets", "MISSION.png")
+                img = Image.open(self.MissionLOC)
+                draw = ImageDraw.Draw(img)
+                
+                self.textcolor = (50,50,50)
+
+
+                for key, value in keymap.items(): # find button and change it to right index
+                    if value.split(".")[1] == "default" and i == list(keymap.keys()).index(key):
+                        self.indexBtn.configure(text=f"{int(key)}")
+                        draw.text((10,10), f"{gatherFileNameFPLN(i).replace(".fpl", "")}", font=Arialfont, fill=self.textcolor)
+                        #self.btn.configure(text=f"{gatherFileNameFPLN(i)}")
+                        self.description.configure(text=f"{value.split(".")[2]}")
+                    
+                    elif value.split(".")[1] == "nextpage" and i == list(keymap.keys()).index(key):
+                        self.indexBtn.configure(text=f"{key}")
+                        #self.btn.configure(text="Next Page")
+                        draw.text((10,10), "Next Page", font=Arialfont, fill=self.textcolor)
+                    
+                    elif value.split(".")[1] == "custom" and i == list(keymap.keys()).index(key):
+                        #custom image
+                        self.MissionLOC = os.path.join(BASE_DIR, "assets", "CUSTOMMISSION.png")
+                        img = Image.open(self.MissionLOC)
+                        draw = ImageDraw.Draw(img)
+
+                        self.indexBtn.configure(text=f"{key}")
+                        #self.btn.configure(text="Custom Task")
+                        draw.text((10,10), "Custom Task", font=Arialfont, fill=(255,255,255))
+
+                    elif value.split(".")[1] == "multiplayer" and i == list(keymap.keys()).index(key):
+                        #custom image
+                        self.MissionLOC = os.path.join(BASE_DIR, "assets", "MULTIPLAYERMISSION.png")
+                        img = Image.open(self.MissionLOC)
+                        draw = ImageDraw.Draw(img)
+
+                        self.indexBtn.configure(text=f"{key}")
+                        #self.btn.configure(text=f"Multiplayer {value.split('.')[0]}")
+                        draw.text((10,10), f"Multiplayer {value.split('.')[0]}", font=Arialfont, fill=self.textcolor)
+                    
+                    elif value.split(".")[1] == "quit" and i == list(keymap.keys()).index(key):
+                        self.indexBtn.configure(text=f"{key}")
+                        #self.btn.configure(text="Quit Condor")
+                        draw.text((10,10), "Quit Condor", font=Arialfont, fill=self.textcolor)
+                    
+                    elif value.split(".")[1] == "VR" and i == list(keymap.keys()).index(key):
+                        self.indexBtn.configure(text=f"{key}")
+                        #self.btn.configure(text="Toggle Vr Mode")
+                        draw.text((10,10), "Toggle Vr Mode", font=Arialfont, fill=self.textcolor)
+                
+                draw.text((0,0), "", font=Arialfont, fill=(255,255,255)) # backup text
+                self.MissionIMG = ctk.CTkImage(light_image=img, size=(200,50)) # convert to ctk image
+                self.btn.configure(image=self.MissionIMG, text="") # set button image
+
+                self.buttons.append(self.indexBtn)
+                self.buttons.append(self.btn)
+                
+                if debugMode:
+                    print(f"Button {i} added to GUI")
+                    print(buttonCount)  
+
+        if debugMode:
+            #print(pag.position())
+            #x, y = pag.position()
+            #print(pag.pixel(x, y))
+            pass
+    
+    # default button click function
+    def button_click(self, index):
+        if debugMode:
+            print("button click", index)
+
+        for key, value in keymap.items(): # for each item in keymap get key and value
+            if list(keymap.keys()).index(key) == index: # if match an index
+                print(f"Key {key} pressed")
+                type = value.split(".")[1]
+                index = int(value.split(".")[0]) - 2
+
+                if type == "default":
+                    print(f"Starting default task at index {index+2}")
+                    startTask("default", index)
+                elif type == "custom":
+                    print(f"Starting custom task at index {index}")
+                    self.customtask = EditCustomTaskGUI(self)
+                elif type == "multiplayer":
+                    print(f"Starting multiplayer task at index {index+2}")
+                    startTask("multiplayer", index)
+                elif type == "nextpage":
+                    print("Next page pressed")
+                    self.nextPage()
+                elif type == "quit":
+                    print("Quit pressed")
+                    quitGame()
+                elif type == "VR":
+                    print("VR mode pressed")
+                    startVRMode()
+
+    def nextPage(self):
+        for i in range(buttonCount):
+            self.MissionLOC = os.path.join(BASE_DIR, "assets", "MISSION.png")
+            img = Image.open(self.MissionLOC)
+            draw = ImageDraw.Draw(img)
+            for key, value in keymap.items():
+                    if value.split(".")[1] == "default" and i == list(keymap.keys()).index(key):
+                        self.indexBtn.configure(text=f"TEST")
+                        draw.text((10,10), f"{gatherFileNameFPLN(i).replace(".fpl", "")}", font=Arialfont, fill=self.textcolor)
+                        self.description.configure(text=f"{value.split(".")[2]}")
+
+
+    def close(self):
+        self.destroy()
+        print('Shortcut GUI closed.')
+
+# TODO customm instruments for each aircraft 
+class InstrumentsGUI(ctk.CTkToplevel):
+    def __init__(self):
+        super().__init__()
+        if debugMode == True:
+            self.geometry(f"{SizeInstrument1X}x{SizeInstrument1Y}+{Instrument1X}+{Instrument1Y}")
+        else:
+            self.geometry(f"{SizeInstrument1X}x{SizeInstrument1Y}+{Instrument1X-1920}+{Instrument1Y}")
+            self.overrideredirect(True)
+        self.title("VEZC Instrument Panel")
+        self.resizable(False, False)
+
+        self.canvas = tk.Canvas(self, width=SizeInstrument1X, height=SizeInstrument1Y, bg="black", highlightthickness=0)
+        self.canvas.pack(fill="both", expand=True)
+        
+        self.AirspeedBackground = Image.open("C:\\Condor3\Gauges\speed-face.bmp").convert("RGBA")
+        self.AirspeedNeedle = Image.open(os.path.join(BASE_DIR, "assets", "airspeed-needle-1.png")).convert("RGBA")
+        self.AltitudeBackground = Image.open("C:\\Condor3\Gauges\height-face.bmp").convert("RGBA")
+        self.AltitudeNeedle = Image.open(os.path.join(BASE_DIR, "assets", "altitude-needle-1.png"))
+        self.AltitudeNeedle2 = Image.open(os.path.join(BASE_DIR, "assets", "altitude-needle-2.png"))
+        self.MechVarioBackground = Image.open("C:\\Condor3\Gauges\Vario-face.bmp").convert("RGBA").resize((512,512))
+        self.MechVarioNeedle = Image.open(os.path.join(BASE_DIR, "assets", "mechvario-needle-1.png"))
+        self.EvarioBackground = Image.open("C:\\Condor3\Gauges\evario-face.bmp").convert("RGBA").resize((512,512))
+        self.EvarioNeedle = Image.open(os.path.join(BASE_DIR, "assets", "evario-needle-1.png"))
+        self.EvarioTextLayer = Image.new("RGBA", (512,512), (0,0,0,0))
+
+        self.LXCapture = Image.new("RGB", (Positions["LXPreSizeX"], Positions["LXPreSizeY"]), (0,0,0))
+        self.LXPhoto = ImageTk.PhotoImage(self.LXCapture)
+        self.LXImage = self.canvas.create_image(Positions["LXPreX"], Positions["LXPreY"], anchor="nw", image=self.LXPhoto)
+
+        self.Airspeed = Image.new("RGBA", (512,512), (0,0,0,0))
+        self.AirspeedPhoto = ImageTk.PhotoImage(self.Airspeed)
+        self.AirspeedImage = self.canvas.create_image(Positions["AirspeedX"], Positions["AirspeedY"], anchor="nw", image=self.AirspeedPhoto)
+
+        self.Altitude = Image.new("RGBA", (512,512), (0,0,0,0))
+        self.AltitudePhoto = ImageTk.PhotoImage(self.Altitude)
+        self.AltitudeImage = self.canvas.create_image(Positions["AltitmeterX"], Positions["AltitmeterY"], anchor="nw", image=self.AltitudePhoto)
+
+        self.MechVario = Image.new("RGBA", (512,512), (0,0,0,0))
+        self.MechVarioPhoto = ImageTk.PhotoImage(self.MechVario)
+        self.MechVarioImage = self.canvas.create_image(Positions["MechanicalVarioX"], Positions["MechanicalVarioY"], anchor="nw", image=self.MechVarioPhoto)
+
+        self.Evario = Image.new("RGBA", (512,512), (0,0,0,0))
+        self.EvarioPhoto = ImageTk.PhotoImage(self.Evario)
+        self.EvarioImage = self.canvas.create_image(Positions["EvarioX"], Positions["EvarioY"], anchor="nw", image=self.EvarioPhoto)
+
+        self.logicLoop()
+
+    def UpdateInstruments(self):
+        # LX CAPTURE
+        if hwndString:
+            left = int(Positions["LXPreSizeX"]/15+5)
+            upper = int(Positions["LXPreSizeY"]/8)
+            width = int(left + 480)
+            height = int(upper + 640)
+            LXImg = ImageGrab.grab(window=hwndString) #capture window
+            self.LXPhoto.paste(LXImg)
+
+        # AIRSPEED
+        AirspeedImg = self.AirspeedNeedle.rotate(self.AirspeedNeedleValue, resample=Image.NEAREST, center=(256,256))
+        self.Airspeed.paste(self.AirspeedBackground)
+        self.Airspeed.paste(AirspeedImg, (0,0), AirspeedImg)
+        self.AirspeedPhoto.paste(self.Airspeed)
+
+        # ALTITUDE
+        AltitudeImg1 = self.AltitudeNeedle.rotate(self.AltitudeNeedleValue, resample=Image.NEAREST, center=(256,256))
+        AltitudeImg2 = self.AltitudeNeedle2.rotate(self.AltitudeNeedleValue/10, resample=Image.NEAREST, center=(256,256))
+        self.Altitude.paste(self.AltitudeBackground)
+        self.Altitude.paste(AltitudeImg1, (0,0), AltitudeImg1)
+        self.Altitude.paste(AltitudeImg2, (0,0), AltitudeImg2)
+        self.AltitudePhoto.paste(self.Altitude)
+
+        # MECHANICAL VARIO
+        MechVarioImg = self.MechVarioNeedle.rotate(self.MechVarioNeedleValue, resample=Image.NEAREST, center=(256,256))
+        self.MechVario.paste(self.MechVarioBackground)
+        self.MechVario.paste(MechVarioImg, (0,0), MechVarioImg)
+        self.MechVarioPhoto.paste(self.MechVario)
+
+        # EVARIO
+        EvarioImg = self.EvarioNeedle.rotate(self.EvarioNeedleValue, resample=Image.NEAREST, center=(256,256))
+        draw = ImageDraw.Draw(self.EvarioTextLayer)
+        draw.rectangle((0, 0, 512, 512), fill=(0, 0, 0, 0))
+        draw.text((256-80,256-70), f"{round((-self.MechVarioNeedleValue-90) * 5/140, 1)} m/s", font=ArialfontSmall, fill=(255,255,255))
+        draw.text((256-80,256), f"{round(self.EvarioIntegrator, 1)} m/s", font=ArialfontSmall, fill=(255,255,255))
+        self.Evario.paste(self.EvarioBackground)
+        self.Evario.paste(EvarioImg, (0,0), EvarioImg)
+        self.Evario.paste(self.EvarioTextLayer, (0,0), self.EvarioTextLayer)
+        self.EvarioPhoto.paste(self.Evario)
+
+    def logicLoop(self):
+        global InitValues
+        data = getUDPData()
+
+        if data != None:
+            self.AirspeedNeedleValue = float(data["airspeed"]) / (195/3.6) * -360
+            self.AltitudeNeedleValue = float(data["altitude"]) / 1000 * -360
+            self.EvarioNeedleValue = -90 + float(data["evario"]) / 5 * -120
+            self.EvarioIntegrator = float(data["integrator"])
+            self.MechVarioNeedleValue = -90 + float(data["nettovario"]) / 5 * -140
+        elif InitValues == True:
+            self.AirspeedNeedleValue = 0
+            self.AltitudeNeedleValue = 0
+            self.EvarioNeedleValue = -90
+            self.EvarioIntegrator = 0
+            self.MechVarioNeedleValue = -90
+            InitValues = False
+
+        self.UpdateInstruments()
+        self.after(10, self.logicLoop)
 
 
 keyboard.hook(keyboardPress)
@@ -567,8 +604,5 @@ class initwindow(ctk.CTk):
 
         self.shortcutgui = ShortcutGUI()
         self.instrumentgui = InstrumentsGUI()
-
-    def run(self):
-        self.shortcutgui.close()
 
 mainwindow = initwindow().mainloop()
