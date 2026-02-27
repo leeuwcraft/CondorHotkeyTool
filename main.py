@@ -53,9 +53,9 @@ keymap = {
     "7": "6.default.Omschrijvingstekst",
     "8": "7.default.Omschrijvingstekst",
     "9": "8.default.Omschrijvingstekst",
-    "+": "0.custom. ",
-    "]": "0.VR.",
-    "-": "0.nextpage.",
+    "c": "0.custom. ",
+    "v": "0.VR.",
+    "n": "0.nextpage.",
     "`": "0.quit.",
 }
 
@@ -67,11 +67,14 @@ keymapCustom = {
     "`": "0.Exit",
 }
 
-
 buttonCount = keymap.__len__()
+global page
 global inGame
-inGame = False
 global InitValues
+global DefaultMissionCount
+DefaultMissionCount = 1
+page = 1
+inGame = False
 InitValues = True #allow instruments to be set to 0
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -89,6 +92,7 @@ NameIMG = os.path.join(BASE_DIR, "assets", "NAME.png")
 Arialfont = ImageFont.truetype("arial.ttf", 60)
 ArialfontSmall = ImageFont.truetype("arial.ttf", 40)
 hwndString = win32gui.FindWindow(None, "LXSim v9.0.24")
+hwndString2 = win32gui.FindWindow(None, "")
 
 def gatherFileNameFPLN(index):
     docs_path = os.path.join(os.path.expanduser("~"), "Documents/Condor3/FlightPlans/lessons")
@@ -103,10 +107,15 @@ def gatherFileNameFPLN(index):
 
     files.sort()
 
+    try:
+        output = files[index]
+    except:
+        output = "Empty"
+
     if debugMode:
         print(index)
 
-    return files[index] # return corresponding file name
+    return output
 
 def getUDPData():
     sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
@@ -237,20 +246,22 @@ def quitGame():
     os.system("taskkill /im LXsim.exe /f")
     print("Task quit successfully.")
 
-#TODO add second page
+#TODO page system
 #TODO REWRITE
 def keyboardPress(event):
     global inGame
+    if debugMode:
+        print(f"Key {event.name} pressed, event type: {event.event_type}")
     if event.event_type == "down":
         for i in keymap:
             if event.name == i:
                 index, mode, description = keymap.get(i, 0).split(".")
-                if mode == "default" or mode == "custom" and inGame == False:
+                if mode == "default" or mode == "multiplayer" and inGame == False:
                     startTask(mode, int(index))
                 elif mode == "custom" and inGame == False:
                     pass
-                elif mode == "multiplayer" and inGame == False:
-                    pass
+                elif mode == "nextpage":
+                    ShortcutGUI.nextPage()
                 elif mode == "quit":
                     quitGame()
                     inGame = False
@@ -264,9 +275,6 @@ class EditCustomTaskGUI(ctk.CTkToplevel):
         print("Custom Task GUI opened")
         self.title("Edit Custom Task")
 
-
-        # ** SAME AS DEFAULT GUI BUT FOR CUSTOM TASKS **
-        # just with a small mod for custom menu
         # TODO REMAKE THIS SYSTEM TO BE MODULAR
 
         buttonCountCustom = keymapCustom.__len__()
@@ -347,7 +355,6 @@ class ShortcutGUI(ctk.CTkToplevel):
         
         if autoStart:
             startTask("default", 0)
-        #self.InstrumentGUI = InstrumentsGUI(self)
 
         self.buttons = []
         if not inGame:
@@ -373,7 +380,7 @@ class ShortcutGUI(ctk.CTkToplevel):
                 draw = ImageDraw.Draw(img)
                 
                 self.textcolor = (50,50,50)
-
+                draw.text((0,0), "", font=Arialfont, fill=(255,255,255)) # backup text
 
                 for key, value in keymap.items(): # find button and change it to right index
                     if value.split(".")[1] == "default" and i == list(keymap.keys()).index(key):
@@ -417,17 +424,16 @@ class ShortcutGUI(ctk.CTkToplevel):
                         #self.btn.configure(text="Toggle Vr Mode")
                         draw.text((10,10), "Toggle Vr Mode", font=Arialfont, fill=self.textcolor)
                 
-                draw.text((0,0), "", font=Arialfont, fill=(255,255,255)) # backup text
                 self.MissionIMG = ctk.CTkImage(light_image=img, size=(200,50)) # convert to ctk image
                 self.btn.configure(image=self.MissionIMG, text="") # set button image
 
                 self.buttons.append(self.indexBtn)
                 self.buttons.append(self.btn)
+                self.buttons.append(self.description)
                 
                 if debugMode:
                     print(f"Button {i} added to GUI")
-                    print(buttonCount)  
-
+                    print(buttonCount)
         if debugMode:
             #print(pag.position())
             #x, y = pag.position()
@@ -456,6 +462,8 @@ class ShortcutGUI(ctk.CTkToplevel):
                     startTask("multiplayer", index)
                 elif type == "nextpage":
                     print("Next page pressed")
+                    global page
+                    page += 1
                     self.nextPage()
                 elif type == "quit":
                     print("Quit pressed")
@@ -465,17 +473,34 @@ class ShortcutGUI(ctk.CTkToplevel):
                     startVRMode()
 
     def nextPage(self):
-        for i in range(buttonCount):
-            self.MissionLOC = os.path.join(BASE_DIR, "assets", "MISSION.png")
-            img = Image.open(self.MissionLOC)
-            draw = ImageDraw.Draw(img)
-            for key, value in keymap.items():
-                    if value.split(".")[1] == "default" and i == list(keymap.keys()).index(key):
-                        self.indexBtn.configure(text=f"TEST")
-                        draw.text((10,10), f"{gatherFileNameFPLN(i).replace(".fpl", "")}", font=Arialfont, fill=self.textcolor)
-                        self.description.configure(text=f"{value.split(".")[2]}")
+        global DefaultMissionCount
+        DefaultMissionCount = 0
+        for key, value in keymap.items():
+            if value.split(".")[1] == "default":
+                DefaultMissionCount += 1
 
+        for i in range(len(self.buttons)):
+            if i % 3 == 0:
+                indexBtn = self.buttons[i-3]
+                btn = self.buttons[i - 2]
+                description = self.buttons[i - 1]
+                index = i // 3 - 1
+            
+                self.MissionLOC = os.path.join(BASE_DIR, "assets", "MISSION.png")
+                img = Image.open(self.MissionLOC)
+                draw = ImageDraw.Draw(img)
+                
+                for key, value in keymap.items():
+                    if value.split(".")[1] == "default" and index == list(keymap.keys()).index(key):
+                        indexBtn.configure(text=f"{index}")
+                        draw.text((10,10), f"{gatherFileNameFPLN(index + DefaultMissionCount * page)} ", font=Arialfont, fill=self.textcolor)
+                        description.configure(text=f"{value}")
+                        self.MissionIMG = ctk.CTkImage(light_image=img, size=(200,50)) # convert to ctk image
+                        btn.configure(image=self.MissionIMG, text="", command=lambda i=index: self.button_click(i)) # set button image 
 
+                draw.text((0,0), "", font=Arialfont, fill=(255,255,255)) # backup text
+        print(page, DefaultMissionCount)
+                
     def close(self):
         self.destroy()
         print('Shortcut GUI closed.')
@@ -590,7 +615,16 @@ class InstrumentsGUI(ctk.CTkToplevel):
         self.UpdateInstruments()
         self.after(10, self.logicLoop)
 
-
+class InstrumentMirrorGUI(ctk.CTkToplevel):
+    def __init__(self):
+        super().__init__()
+        if debugMode == True:
+            self.geometry(f"{SizeInstrument1X}x{SizeInstrument1Y}+{Instrument1X}+{Instrument1Y}")
+        else:
+            self.geometry(f"{SizeInstrument1X}x{SizeInstrument1Y}+{Instrument1X-1920}+{Instrument1Y}")
+            self.overrideredirect(True)
+        self.title("VEZC Instrument Panel")
+        self.resizable(False, False)
 keyboard.hook(keyboardPress)
 
 # start the GUI and main logic loop
@@ -604,5 +638,6 @@ class initwindow(ctk.CTk):
 
         self.shortcutgui = ShortcutGUI()
         self.instrumentgui = InstrumentsGUI()
+        self.instrumetnMirror = InstrumentMirrorGUI()
 
 mainwindow = initwindow().mainloop()
