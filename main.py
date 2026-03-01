@@ -1,6 +1,7 @@
 import os
 import time
 import keyboard
+import threading
 import socket #networking
 import pyautogui as pag # GUI automation
 import tkinter as tk # canvas rendering (instruments)
@@ -10,14 +11,14 @@ import math
 from PIL import Image, ImageDraw, ImageFont, ImageTk, ImageGrab #instruments images
 
 # settings
-debugMode = True
+debugMode = False
 autoStart = False
 UDP_IP = "127.0.0.1"
 UDP_PORT = 55278
 
 #window sizes and positions
-SizeInstrument1X, SizeInstrument1Y, Instrument1X, Instrument1Y = 1920, 1080, -1920, 0
-SizeInstrument2X, SizeInstrument2Y, Instrument2X, Instrument2Y = 1920, 1080, 1920, 0
+SizeInstrument1X, SizeInstrument1Y, Instrument1X, Instrument1Y = 1920, 1080, 0, 0
+SizeInstrument2X, SizeInstrument2Y, Instrument2X, Instrument2Y = 1920, 1080, 2*1920, 0
 # instrument sizes and positions
 Positions = {
     "AirspeedX" : 50,
@@ -91,14 +92,14 @@ keymapCustom = {
 }
 
 buttonCount = keymap.__len__()
+global prevTime
 global page
 global inGame
-global InitValues
 global DefaultMissionCount
+prevTime = 0
 DefaultMissionCount = 1
 page = 0
 inGame = False
-InitValues = True #allow instruments to be set to 0
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 FreeFlightIMG = os.path.join(BASE_DIR, "assets", "FREEFLIGHT.png")
@@ -114,6 +115,32 @@ StartIMG = os.path.join(BASE_DIR, "assets", "START.png")
 NameIMG = os.path.join(BASE_DIR, "assets", "NAME.png")
 Arialfont = ImageFont.truetype("arial.ttf", 60)
 ArialfontSmall = ImageFont.truetype("arial.ttf", 40)
+
+AirspeedBackground = Image.open(r"C:\Condor3\Planes\ASK21\Gauges\speed-face.bmp").convert("RGBA").resize((int(Positions["AirspeedScale"]*512), int(Positions["AirspeedScale"]*512)))
+AirspeedNeedle = Image.open(os.path.join(BASE_DIR, "assets", "airspeed-needle-1.png")).convert("RGBA").resize((int(Positions["AirspeedScale"]*512), int(Positions["AirspeedScale"]*512)))
+AltitudeBackground = Image.open(r"C:\Condor3\Gauges\height-face.bmp").convert("RGBA").resize((int(Positions["AltitmeterScale"]*512), int(Positions["AltitmeterScale"]*512)))
+AltitudeNeedle = Image.open(os.path.join(BASE_DIR, "assets", "altitude-needle-1.png")).resize((int(Positions["AltitmeterScale"]*512), int(Positions["AltitmeterScale"]*512)))
+AltitudeNeedle2 = Image.open(os.path.join(BASE_DIR, "assets", "altitude-needle-2.png")).resize((int(Positions["AltitmeterScale"]*512), int(Positions["AltitmeterScale"]*512)))
+MechVarioBackground = Image.open(r"C:\Condor3\Gauges\Vario-face.bmp").convert("RGBA").resize((int(Positions["MechanicalVarioScale"]*512), int(Positions["MechanicalVarioScale"]*512)))
+MechVarioNeedle = Image.open(os.path.join(BASE_DIR, "assets", "mechvario-needle-1.png")).resize((int(Positions["MechanicalVarioScale"]*512), int(Positions["MechanicalVarioScale"]*512)))
+EvarioBackground = Image.open(r"C:\Condor3\Gauges\evario-face.bmp").convert("RGBA").resize((int(Positions["EvarioScale"]*512), int(Positions["EvarioScale"]*512)))
+EvarioNeedle = Image.open(os.path.join(BASE_DIR, "assets", "evario-needle-1.png")).resize((int(Positions["EvarioScale"]*512), int(Positions["EvarioScale"]*512)))
+MaccreadyNeedle = Image.open(os.path.join(BASE_DIR, "assets", "maccready-needle-1.png")).resize((int(Positions["EvarioScale"]*512), int(Positions["EvarioScale"]*512)))
+EvarioIntegratorNeedle = Image.open(os.path.join(BASE_DIR, "assets", "integrator-needle-1.png")).resize((int(Positions["EvarioScale"]*512), int(Positions["EvarioScale"]*512)))
+
+global AirspeedNeedleValue
+global AltitudeNeedleValue
+global EvarioNeedleValue
+global EvarioIntegrator
+global MechVarioNeedleValue
+global MC
+
+AirspeedNeedleValue = 0
+AltitudeNeedleValue = 0
+EvarioNeedleValue = -90
+EvarioIntegrator = 0
+MechVarioNeedleValue = -90
+MC = 0
 
 def gatherFileNameFPLN(index):
     docs_path = os.path.join(os.path.expanduser("~"), "Documents/Condor3/FlightPlans/lessons")
@@ -138,34 +165,71 @@ def gatherFileNameFPLN(index):
 
     return output
 
-def getUDPData():
-    sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-    sock.bind((UDP_IP, UDP_PORT))
-    sock.settimeout(0.01)  # avoid blocking
+global sock
+sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+sock.bind((UDP_IP, UDP_PORT))
+sock.settimeout(0.01)
 
-    try:
-        data, addr = sock.recvfrom(1024)
-        data = data.decode("utf-8")
-    except socket.timeout:
-        return
-    
-    dataProcessed = {}
-    if data != None:
-        lines = data.strip().split("\n")
-        for line in lines:
-            if "=" in line:
-                key, value = line.split("=", 1)
-                key = key.strip()
-                try:
-                    value = float(value)
-                except:
-                    pass
-                if value != 0:
-                    dataProcessed[key] = value
-    
-    #if debugMode:
-        #print("DEBUG: " + str(dataProcessed))
-    return dataProcessed
+def getUDPData():
+    while True:
+        global sock
+        global AirspeedNeedleValue
+        global AltitudeNeedleValue
+        global EvarioNeedleValue
+        global EvarioIntegrator
+        global MechVarioNeedleValue
+        global MC
+        try:
+            data, addr = sock.recvfrom(1024)
+            data = data.decode("utf-8")
+        except socket.timeout:
+            continue
+        
+        if data != None:
+            lines = data.strip().split("\n")
+            for line in lines:
+                if "=" in line:
+                    key, value = line.split("=", 1)
+                    key = key.strip()
+                    try:
+                        if key == "airspeed":
+                            AirspeedNeedleValue = float(value) 
+                            if AirspeedNeedleValue < -475:
+                                AirspeedNeedleValue = -475
+                        elif key == "altitude":
+                            AltitudeNeedleValue = float(value) 
+                        elif key == "evario":
+                            EvarioNeedleValue = -90 + float(value) / 5 * -120
+                            if EvarioNeedleValue < -90 -120:
+                                EvarioNeedleValue = -90 -120
+                            if EvarioNeedleValue > -90 + 120:
+                                EvarioNeedleValue = -90 + 120
+                        elif key == "integrator":
+                            EvarioIntegrator = float(value)
+                            if -EvarioIntegrator > 5:
+                                EvarioIntegrator = 5
+                            if -EvarioIntegrator < -5:
+                                EvarioIntegrator = -5
+                        elif key == "nettovario":
+                            MechVarioNeedleValue = -90 + float(value) 
+                            if MechVarioNeedleValue < -90 -140: # basic limit (im lazy)
+                                MechVarioNeedleValue = -90 -140
+                            if MechVarioNeedleValue > -90 + 140:
+                                MechVarioNeedleValue = -90 + 140
+                        elif key == "MC":
+                            MC = float(value)
+                    except:
+                        continue
+        
+        elif debugMode:
+            AirspeedNeedleValue = math.sin(time.time()) * -360
+            AltitudeNeedleValue = math.sin(time.time()) * -360
+            EvarioNeedleValue = math.sin(time.time()) * -360
+            EvarioIntegrator = math.sin(time.time()) * -360
+            MechVarioNeedleValue = math.sin(time.time()) * -360
+    time.sleep(1)
+        #if debugMode:
+            #print("DEBUG: " + str(dataProcessed))
 
 def locateIMG(SearchIMage, conf):
     global inGame
@@ -254,8 +318,8 @@ def startVRMode():
         inGame = False
     elif isRunning("Condor.exe") and inGame == False:
         print("Condor is already running. Attempting to restart...")
-        os.system("taskkill /im Condor.exe /f")
-        inGame = False
+        quitGame()
+        inGame = True
         os.startfile("C:/Condor3/Condor.exe")
 
     PilotLOC = locateIMG(PilotIMG, 0.8)
@@ -375,9 +439,6 @@ class ShortcutGUI(ctk.CTkToplevel):
         #Title Label
         self.title_label = ctk.CTkLabel(self, text="Launch Task", font=("Arial", 16, "bold"))
         self.title_label.grid(row=0, column=0, padx=10, pady=(5,5), sticky="nsw")
-        
-        if autoStart:
-            startTask("default", 0)
 
         self.buttons = []
         if not inGame:
@@ -497,6 +558,7 @@ class ShortcutGUI(ctk.CTkToplevel):
 
     def nextPage(self):
         global DefaultMissionCount
+        global page
         DefaultMissionCount = 0
         for key, value in keymap.items():
             if value.split(".")[1] == "default":
@@ -521,12 +583,18 @@ class ShortcutGUI(ctk.CTkToplevel):
                         self.MissionIMG = ctk.CTkImage(light_image=img, size=(200,50)) # convert to ctk image
                         btn.configure(image=self.MissionIMG, text="", command=lambda i=index: self.button_click(i)) # set button image 
 
+                    #TODO better cycle
+                    if gatherFileNameFPLN(index + DefaultMissionCount * page) == "Empty":
+                        page = -1
+
                 draw.text((0,0), "", font=Arialfont, fill=(255,255,255)) # backup text
         print(page, DefaultMissionCount)
                 
     def close(self):
         self.destroy()
         print('Shortcut GUI closed.')
+
+
 
 # TODO customm instruments for each aircraft 
 class InstrumentsGUI(ctk.CTkToplevel):
@@ -536,108 +604,103 @@ class InstrumentsGUI(ctk.CTkToplevel):
             self.geometry(f"{SizeInstrument1X}x{SizeInstrument1Y}+{Instrument1X}+{Instrument1Y}")
         else:
             self.geometry(f"{SizeInstrument1X}x{SizeInstrument1Y}+{Instrument1X-1920}+{Instrument1Y}")
-            self.overrideredirect(True)
         self.title("VEZC Instrument Panel")
         self.resizable(False, False)
 
         self.canvas = tk.Canvas(self, width=SizeInstrument1X, height=SizeInstrument1Y, bg="black", highlightthickness=0)
         self.canvas.pack(fill="both", expand=True)
         
-        self.AirspeedBackground = Image.open("C:\\Condor3\Gauges\speed-face.bmp").convert("RGBA")
-        self.AirspeedNeedle = Image.open(os.path.join(BASE_DIR, "assets", "airspeed-needle-1.png")).convert("RGBA")
-        self.AltitudeBackground = Image.open("C:\\Condor3\Gauges\height-face.bmp").convert("RGBA")
-        self.AltitudeNeedle = Image.open(os.path.join(BASE_DIR, "assets", "altitude-needle-1.png"))
-        self.AltitudeNeedle2 = Image.open(os.path.join(BASE_DIR, "assets", "altitude-needle-2.png"))
-        self.MechVarioBackground = Image.open("C:\\Condor3\Gauges\Vario-face.bmp").convert("RGBA").resize((512,512))
-        self.MechVarioNeedle = Image.open(os.path.join(BASE_DIR, "assets", "mechvario-needle-1.png"))
-        self.EvarioBackground = Image.open("C:\\Condor3\Gauges\evario-face.bmp").convert("RGBA").resize((512,512))
-        self.EvarioNeedle = Image.open(os.path.join(BASE_DIR, "assets", "evario-needle-1.png"))
         self.EvarioTextLayer = Image.new("RGBA", (512,512), (0,0,0,0))
 
         self.LXCapture = Image.new("RGB", (Positions["LXPreSizeX"], Positions["LXPreSizeY"]), (0,0,0))
         self.LXPhoto = ImageTk.PhotoImage(self.LXCapture)
         self.LXImage = self.canvas.create_image(Positions["LXPreX"], Positions["LXPreY"], anchor="nw", image=self.LXPhoto)
+        self.LXImg = None
+        self.lastLXCapture = time.time()
 
-        self.Airspeed = Image.new("RGBA", (512,512), (0,0,0,0))
+        self.Airspeed = Image.new("RGBA", (int(Positions["AirspeedScale"]*512), int(Positions["AirspeedScale"]*512)), (0,0,0,0))
         self.AirspeedPhoto = ImageTk.PhotoImage(self.Airspeed)
         self.AirspeedImage = self.canvas.create_image(Positions["AirspeedX"], Positions["AirspeedY"], anchor="nw", image=self.AirspeedPhoto)
 
-        self.Altitude = Image.new("RGBA", (512,512), (0,0,0,0))
+        self.Altitude = Image.new("RGBA", (int(Positions["AltitmeterScale"]*512), int(Positions["AltitmeterScale"]*512)), (0,0,0,0))
         self.AltitudePhoto = ImageTk.PhotoImage(self.Altitude)
         self.AltitudeImage = self.canvas.create_image(Positions["AltitmeterX"], Positions["AltitmeterY"], anchor="nw", image=self.AltitudePhoto)
 
-        self.MechVario = Image.new("RGBA", (512,512), (0,0,0,0))
+        self.MechVario = Image.new("RGBA", (int(Positions["MechanicalVarioScale"]*512), int(Positions["MechanicalVarioScale"]*512)), (0,0,0,0))
         self.MechVarioPhoto = ImageTk.PhotoImage(self.MechVario)
         self.MechVarioImage = self.canvas.create_image(Positions["MechanicalVarioX"], Positions["MechanicalVarioY"], anchor="nw", image=self.MechVarioPhoto)
 
-        self.Evario = Image.new("RGBA", (512,512), (0,0,0,0))
+        self.Evario = Image.new("RGBA", (int(Positions["EvarioScale"]*512), int(Positions["EvarioScale"]*512)), (0,0,0,0))
         self.EvarioPhoto = ImageTk.PhotoImage(self.Evario)
         self.EvarioImage = self.canvas.create_image(Positions["EvarioX"], Positions["EvarioY"], anchor="nw", image=self.EvarioPhoto)
 
-        self.logicLoop()
-
     def UpdateInstruments(self):
+        global AirspeedNeedleValue
+        global AltitudeNeedleValue
+        global EvarioNeedleValue
+        global EvarioIntegrator
+        global MechVarioNeedleValue
+        global prevTime
+        global MC
+        delta = time.time() - prevTime
+        prevTime = time.time()
         # LX CAPTURE
         hwndString = win32gui.FindWindow(None, "LXSim v9.0.24")
-        if hwndString:
+        if hwndString and time.time() - self.lastLXCapture > 0.2:
             left = int(Positions["LXPreSizeX"]/15+5)
             upper = int(Positions["LXPreSizeY"]/8)
             width = int(left + 480)
             height = int(upper + 640)
-            LXImg = ImageGrab.grab(window=hwndString) #capture window
-            self.LXPhoto.paste(LXImg)
+            self.LXImg = ImageGrab.grab(window=hwndString) #capture window
+            self.LXPhoto.paste(self.LXImg)
+            self.lastLXCapture = time.time()
 
         # AIRSPEED
-        AirspeedImg = self.AirspeedNeedle.rotate(self.AirspeedNeedleValue, resample=Image.NEAREST, center=(256,256))
-        self.Airspeed.paste(self.AirspeedBackground)
+        AirspeedImg = AirspeedNeedle.rotate(AirspeedNeedleValue / (195/3.6) * -360, resample=Image.NEAREST, center=(256,256))
+        self.Airspeed.paste(AirspeedBackground)
         self.Airspeed.paste(AirspeedImg, (0,0), AirspeedImg)
         self.AirspeedPhoto.paste(self.Airspeed)
 
         # ALTITUDE
-        AltitudeImg1 = self.AltitudeNeedle.rotate(self.AltitudeNeedleValue, resample=Image.NEAREST, center=(256,256))
-        AltitudeImg2 = self.AltitudeNeedle2.rotate(self.AltitudeNeedleValue/10, resample=Image.NEAREST, center=(256,256))
-        self.Altitude.paste(self.AltitudeBackground)
+        AltitudeImg1 = AltitudeNeedle.rotate(AltitudeNeedleValue / 1000 * -360, resample=Image.NEAREST, center=(256,256))
+        AltitudeImg2 = AltitudeNeedle2.rotate(AltitudeNeedleValue/10 / 1000 * -360, resample=Image.NEAREST, center=(256,256))
+        self.Altitude.paste(AltitudeBackground)
         self.Altitude.paste(AltitudeImg1, (0,0), AltitudeImg1)
         self.Altitude.paste(AltitudeImg2, (0,0), AltitudeImg2)
         self.AltitudePhoto.paste(self.Altitude)
 
         # MECHANICAL VARIO
-        MechVarioImg = self.MechVarioNeedle.rotate(self.MechVarioNeedleValue, resample=Image.NEAREST, center=(256,256))
-        self.MechVario.paste(self.MechVarioBackground)
+        MechVarioImg = MechVarioNeedle.rotate(MechVarioNeedleValue / 5 * -140, resample=Image.NEAREST, center=(256,256))
+        self.MechVario.paste(MechVarioBackground)
         self.MechVario.paste(MechVarioImg, (0,0), MechVarioImg)
         self.MechVarioPhoto.paste(self.MechVario)
 
         # EVARIO
-        EvarioImg = self.EvarioNeedle.rotate(self.EvarioNeedleValue, resample=Image.NEAREST, center=(256,256))
+        EvarioImg = EvarioNeedle.rotate(EvarioNeedleValue, resample=Image.NEAREST, center=(256,256))
+
+        #Maccready calcultations
+        INPUT = EvarioIntegrator + MC
+        if INPUT > 0.8:
+            STF = (0.0355714 - math.sqrt((0.0355714**2)-4*(0.00022381)*(2.19333-INPUT))) / 0.00044762
+        elif INPUT < -0.8:
+            STF = (0.0355714 + math.sqrt((0.0355714**2)-4*(0.00022381)*(2.19333+INPUT))) / 0.00044762 
+        else:
+            STF = 90
+        MaccreadyDelta = STF - AirspeedNeedleValue * 3.6
+        EvarioMaccreadyImg = MaccreadyNeedle.rotate(MaccreadyDelta / 50 *120-90, resample=Image.NEAREST, center=(256,256))
+        EvarIoIntgratorImg = EvarioIntegratorNeedle.rotate(-EvarioIntegrator/5*120-90, resample=Image.NEAREST, center=(256,256))
         draw = ImageDraw.Draw(self.EvarioTextLayer)
         draw.rectangle((0, 0, 512, 512), fill=(0, 0, 0, 0))
-        draw.text((256-80,256-70), f"{round((-self.MechVarioNeedleValue-90) * 5/140, 1)} m/s", font=ArialfontSmall, fill=(255,255,255))
-        draw.text((256-80,256), f"{round(self.EvarioIntegrator, 1)} m/s", font=ArialfontSmall, fill=(255,255,255))
-        self.Evario.paste(self.EvarioBackground)
+        draw.text((256-80,256-70), f"{round((-MechVarioNeedleValue/ 100 / 5 * -140 -90) * 5/140, 1)} m/s", font=ArialfontSmall, fill=(255,255,255))
+        draw.text((256-80,256+10), f"{round(EvarioIntegrator, 1)} m/s", font=ArialfontSmall, fill=(255,255,255))
+        draw.text((256-80,256+50), f"{MC} Mc", font=ArialfontSmall, fill=(255,255,255))
+        self.Evario.paste(EvarioBackground)
         self.Evario.paste(EvarioImg, (0,0), EvarioImg)
+        self.Evario.paste(EvarioMaccreadyImg, (0,0), EvarioMaccreadyImg)
+        self.Evario.paste(EvarIoIntgratorImg, (0,0), EvarIoIntgratorImg)
         self.Evario.paste(self.EvarioTextLayer, (0,0), self.EvarioTextLayer)
         self.EvarioPhoto.paste(self.Evario)
 
-    def logicLoop(self):
-        global InitValues
-        data = getUDPData()
-
-        if data != None:
-            self.AirspeedNeedleValue = float(data["airspeed"]) / (195/3.6) * -360
-            self.AltitudeNeedleValue = float(data["altitude"]) / 1000 * -360
-            self.EvarioNeedleValue = -90 + float(data["evario"]) / 5 * -120
-            self.EvarioIntegrator = float(data["integrator"])
-            self.MechVarioNeedleValue = -90 + float(data["nettovario"]) / 5 * -140
-        elif InitValues == True:
-            self.AirspeedNeedleValue = 0
-            self.AltitudeNeedleValue = 0
-            self.EvarioNeedleValue = -90
-            self.EvarioIntegrator = 0
-            self.MechVarioNeedleValue = -90
-            InitValues = False
-
-        self.UpdateInstruments()
-        self.after(10, self.logicLoop)
 
 class InstrumentMirrorGUI(ctk.CTkToplevel):
     def __init__(self):
@@ -646,88 +709,40 @@ class InstrumentMirrorGUI(ctk.CTkToplevel):
             self.geometry(f"{SizeInstrument2X}x{SizeInstrument2Y}+{Instrument2X}+{Instrument2Y}")
         else:
             self.geometry(f"{SizeInstrument2X}x{SizeInstrument2Y}+{Instrument2X-1920}+{Instrument2Y}")
-            self.overrideredirect(True)
         self.title("VEZC Instrument Panel Mirror")
         self.resizable(False, False)
 
         self.canvas = tk.Canvas(self, width=SizeInstrument2X, height=SizeInstrument2Y, bg="black", highlightthickness=0)
         self.canvas.pack(fill="both", expand=True)
         
-        self.AirspeedBackground = InstrumentsGUI().AirspeedBackground
-        self.AirspeedNeedle = InstrumentsGUI().AirspeedNeedle
-        self.AltitudeBackground = InstrumentsGUI().AltitudeBackground
-        self.AltitudeNeedle = InstrumentsGUI().AltitudeNeedle
-        self.AltitudeNeedle2 = InstrumentsGUI().AltitudeNeedle2
-        self.MechVarioBackground = InstrumentsGUI().MechVarioBackground
-        self.MechVarioNeedle = InstrumentsGUI().MechVarioNeedle
-        self.EvarioBackground = InstrumentsGUI().EvarioBackground
-        self.EvarioNeedle = InstrumentsGUI().EvarioNeedle
         self.EvarioTextLayer = Image.new("RGBA", (512,512), (0,0,0,0))
 
         self.LXCapture = Image.new("RGB", (Positions["LXPreSizeX2"], Positions["LXPreSizeY2"]), (0,0,0))
         self.LXPhoto = ImageTk.PhotoImage(self.LXCapture)
         self.LXImage = self.canvas.create_image(Positions["LXPreX2"], Positions["LXPreY2"], anchor="nw", image=self.LXPhoto)
+        self.lastLXCapture = time.time()
 
-        self.Airspeed = Image.new("RGBA", (512,512), (0,0,0,0))
+        self.Airspeed = Image.new("RGBA", (int(Positions["AirspeedScale2"]*512), int(Positions["AirspeedScale2"]*512)), (0,0,0,0))
         self.AirspeedPhoto = ImageTk.PhotoImage(self.Airspeed)
         self.AirspeedImage = self.canvas.create_image(Positions["AirspeedX2"], Positions["AirspeedY2"], anchor="nw", image=self.AirspeedPhoto)
 
-        self.Altitude = Image.new("RGBA", (512,512), (0,0,0,0))
+        self.Altitude = Image.new("RGBA", (int(Positions["AltitmeterScale2"]*512), int(Positions["AltitmeterScale2"]*512)), (0,0,0,0))
         self.AltitudePhoto = ImageTk.PhotoImage(self.Altitude)
         self.AltitudeImage = self.canvas.create_image(Positions["AltitmeterX2"], Positions["AltitmeterY2"], anchor="nw", image=self.AltitudePhoto)
 
-        self.MechVario = Image.new("RGBA", (512,512), (0,0,0,0))
+        self.MechVario = Image.new("RGBA", (int(Positions["MechanicalVarioScale2"]*512), int(Positions["MechanicalVarioScale2"]*512)), (0,0,0,0))
         self.MechVarioPhoto = ImageTk.PhotoImage(self.MechVario)
         self.MechVarioImage = self.canvas.create_image(Positions["MechanicalVarioX2"], Positions["MechanicalVarioY2"], anchor="nw", image=self.MechVarioPhoto)
 
-        self.Evario = Image.new("RGBA", (512,512), (0,0,0,0))
+        self.Evario = Image.new("RGBA", (int(Positions["EvarioScale2"]*512), int(Positions["EvarioScale2"]*512)), (0,0,0,0))
         self.EvarioPhoto = ImageTk.PhotoImage(self.Evario)
         self.EvarioImage = self.canvas.create_image(Positions["EvarioX2"], Positions["EvarioY2"], anchor="nw", image=self.EvarioPhoto)
 
 
-    def UpdateInstruments(self):
-        # LX CAPTURE
-        hwndString = win32gui.FindWindow(None, "LXSim v9.0.24")
-        if hwndString:
-            left = int(Positions["LXPreSizeX2"]/15+5)
-            upper = int(Positions["LXPreSizeY2"]/8)
-            width = int(left + 480)
-            height = int(upper + 640)
-            LXImg = ImageGrab.grab(window=hwndString) #capture window
-            self.LXPhoto.paste(LXImg)
-
-        # AIRSPEED
-        AirspeedImg = self.AirspeedNeedle.rotate(self.AirspeedNeedleValue, resample=Image.NEAREST, center=(256,256))
-        self.Airspeed.paste(self.AirspeedBackground)
-        self.Airspeed.paste(AirspeedImg, (0,0), AirspeedImg)
-        self.AirspeedPhoto.paste(self.Airspeed)
-
-        # ALTITUDE
-        AltitudeImg1 = self.AltitudeNeedle.rotate(self.AltitudeNeedleValue, resample=Image.NEAREST, center=(256,256))
-        AltitudeImg2 = self.AltitudeNeedle2.rotate(self.AltitudeNeedleValue/10, resample=Image.NEAREST, center=(256,256))
-        self.Altitude.paste(self.AltitudeBackground)
-        self.Altitude.paste(AltitudeImg1, (0,0), AltitudeImg1)
-        self.Altitude.paste(AltitudeImg2, (0,0), AltitudeImg2)
-        self.AltitudePhoto.paste(self.Altitude)
-
-        # MECHANICAL VARIO
-        MechVarioImg = self.MechVarioNeedle.rotate(self.MechVarioNeedleValue, resample=Image.NEAREST, center=(256,256))
-        self.MechVario.paste(self.MechVarioBackground)
-        self.MechVario.paste(MechVarioImg, (0,0), MechVarioImg)
-        self.MechVarioPhoto.paste(self.MechVario)
-
-        # EVARIO
-        EvarioImg = self.EvarioNeedle.rotate(self.EvarioNeedleValue, resample=Image.NEAREST, center=(256,256))
-        draw = ImageDraw.Draw(self.EvarioTextLayer)
-        draw.rectangle((0, 0, 512, 512), fill=(0, 0, 0, 0))
-        draw.text((256-80,256-70), f"{round((-self.MechVarioNeedleValue-90) * 5/140, 1)} m/s", font=ArialfontSmall, fill=(255,255,255))
-        draw.text((256-80,256), f"{round(self.EvarioIntegrator, 1)} m/s", font=ArialfontSmall, fill=(255,255,255))
-        self.Evario.paste(self.EvarioBackground)
-        self.Evario.paste(EvarioImg, (0,0), EvarioImg)
-        self.Evario.paste(self.EvarioTextLayer, (0,0), self.EvarioTextLayer)
-        self.EvarioPhoto.paste(self.Evario)
 keyboard.hook(keyboardPress)
-
+UDPThread = threading.Thread(target=getUDPData)
+UDPThread.start()
+print("UDP Thread started")
 # start the GUI and main logic loop
 # logic first to not get stuck in gui loop
 class initwindow(ctk.CTk):
@@ -737,8 +752,25 @@ class initwindow(ctk.CTk):
         self.title("VEZC Condor Simulator")
         self.resizable(False, False)
 
-        self.shortcutgui = ShortcutGUI()
         self.instrumentgui = InstrumentsGUI()
-        self.instrumetnMirror = InstrumentMirrorGUI()
+        self.instrumentMirror = InstrumentMirrorGUI()
+        self.shortcutgui = ShortcutGUI()
+        if autoStart:
+            startTask("default", 0)
+
+        self.logicLoop()
+
+    def logicLoop(self):
+        self.UpdateInstruments()
+        self.after(25, self.logicLoop)
+
+    def UpdateInstruments(self):
+        self.instrumentgui.UpdateInstruments()
+        self.instrumentMirror.AirspeedPhoto.paste(self.instrumentgui.Airspeed.resize((int(Positions["AirspeedScale2"]*512), int(Positions["AirspeedScale2"]*512))))
+        self.instrumentMirror.AltitudePhoto.paste(self.instrumentgui.Altitude.resize((int(Positions["AltitmeterScale2"]*512), int(Positions["AltitmeterScale2"]*512))))
+        self.instrumentMirror.MechVarioPhoto.paste(self.instrumentgui.MechVario.resize((int(Positions["MechanicalVarioScale2"]*512), int(Positions["MechanicalVarioScale2"]*512))))
+        self.instrumentMirror.EvarioPhoto.paste(self.instrumentgui.Evario.resize((int(Positions["EvarioScale2"]*512), int(Positions["EvarioScale2"]*512))))
+        if self.instrumentgui.LXImg:
+            self.instrumentMirror.LXPhoto.paste(self.instrumentgui.LXImg)
 
 mainwindow = initwindow().mainloop()
