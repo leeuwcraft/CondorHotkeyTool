@@ -10,36 +10,59 @@ import math
 from PIL import Image, ImageDraw, ImageFont, ImageTk, ImageGrab #instruments images
 
 # settings
-debugMode = False
+debugMode = True
 autoStart = False
 UDP_IP = "127.0.0.1"
 UDP_PORT = 55278
 
 #window sizes and positions
-SizeInstrument1X, SizeInstrument1Y, Instrument1X, Instrument1Y = 1920, 1080, 0, 0
+SizeInstrument1X, SizeInstrument1Y, Instrument1X, Instrument1Y = 1920, 1080, -1920, 0
+SizeInstrument2X, SizeInstrument2Y, Instrument2X, Instrument2Y = 1920, 1080, 1920, 0
 # instrument sizes and positions
 Positions = {
     "AirspeedX" : 50,
     "AirspeedY" : 50,
     "AirspeedScale" : 1.0,
 
+    "AirspeedX2" : 50,
+    "AirspeedY2" : 50,
+    "AirspeedScale2" : 1.0,
+
     "AltitmeterX" : 600,
     "AltitmeterY" : 50,
     "AltitmeterScale" : 1.0,
+
+    "AltitmeterX2" : 600,
+    "AltitmeterY2" : 50,
+    "AltitmeterScale2" : 1.0,
 
     "EvarioX" : 50,
     "EvarioY" : 600,
     "EvarioScale" : 1.0,
 
+    "EvarioX2" : 50,
+    "EvarioY2" : 600,
+    "EvarioScale2" : 1.0,
+
     "MechanicalVarioX" : 600,
     "MechanicalVarioY" : 600,
     "MechanicalVarioScale" : 1.0,
+
+    "MechanicalVarioX2" : 600,
+    "MechanicalVarioY2" : 600,
+    "MechanicalVarioScale2" : 1.0,
 
     "LXPreSizeX" : 800,
     "LXPreSizeY" : 1200,
     "LXPreX" : 1200,
     "LXPreY" : 50,
     "LXPostScale" : 2.0,
+
+    "LXPreSizeX2" : 800,
+    "LXPreSizeY2" : 1200,
+    "LXPreX2" : 1200,
+    "LXPreY2" : 50,
+    "LXPostScale2" : 2.0,
 }
 
 keymap = {
@@ -73,7 +96,7 @@ global inGame
 global InitValues
 global DefaultMissionCount
 DefaultMissionCount = 1
-page = 1
+page = 0
 inGame = False
 InitValues = True #allow instruments to be set to 0
 
@@ -91,8 +114,6 @@ StartIMG = os.path.join(BASE_DIR, "assets", "START.png")
 NameIMG = os.path.join(BASE_DIR, "assets", "NAME.png")
 Arialfont = ImageFont.truetype("arial.ttf", 60)
 ArialfontSmall = ImageFont.truetype("arial.ttf", 40)
-hwndString = win32gui.FindWindow(None, "LXSim v9.0.24")
-hwndString2 = win32gui.FindWindow(None, "")
 
 def gatherFileNameFPLN(index):
     docs_path = os.path.join(os.path.expanduser("~"), "Documents/Condor3/FlightPlans/lessons")
@@ -142,41 +163,41 @@ def getUDPData():
                 if value != 0:
                     dataProcessed[key] = value
     
-    if debugMode:
-        print("DEBUG: " + str(dataProcessed))
+    #if debugMode:
+        #print("DEBUG: " + str(dataProcessed))
     return dataProcessed
 
 def locateIMG(SearchIMage, conf):
+    global inGame
     image = None
     while not image:
         try:
             image = pag.locateOnScreen(SearchIMage, confidence=conf)
             return image
+            if debugMode:
+                print("found")
         except:
             if debugMode:
                 print("not Found")
 
         time.sleep(0.01)
-    if debugMode:
-        print("found")
-
+    
 def isRunning(process_name):
     tasks = os.popen('tasklist').read().lower()
     return process_name.lower() in tasks 
  
 def startTask(type, index):
     global inGame
-    index += 2 # adjust index to match file list TODO fix
     if not isRunning("Condor.exe"):
         os.startfile("C:/Condor3/Condor.exe")
-        inGame = False
     elif isRunning("Condor.exe") and inGame == False:
         print("Condor is already running. Attempting to restart...")
-        os.system("taskkill /im Condor.exe /f")
-        inGame = False
+        quitGame()
         os.startfile("C:/Condor3/Condor.exe")
+        
 
-    if type == "custom" or type == "default":
+    if type == "custom" or type == "default" and inGame == False:
+        inGame = True
         FreeFlightLOC = locateIMG(FreeFlightIMG, 0.8)
         pag.click(FreeFlightLOC)
 
@@ -203,13 +224,14 @@ def startTask(type, index):
             pag.click(center_x, center_y + 40) #click custom
         center_x, center_y = pag.center(NameLOC)
         pag.click(center_x, center_y + (index * 20 + 15)) # select task
+        if debugMode:
+            time.sleep(2)
         OkPOS = locateIMG(OkIMG, 0.9)
         pag.click(OkPOS) # confirm
         time.sleep(0.5) # TODO t(O) fix
         StartPOS = locateIMG(StartIMG, 0.99)
         pag.click(StartPOS) # start task
         print("Task started successfully.")
-        inGame = True
     elif type == "multiplayer":
         MultiplayerLOC = locateIMG(MultiplayerIMG, 0.8)
         pag.click(MultiplayerLOC)
@@ -258,6 +280,7 @@ def keyboardPress(event):
                 index, mode, description = keymap.get(i, 0).split(".")
                 if mode == "default" or mode == "multiplayer" and inGame == False:
                     startTask(mode, int(index))
+                    inGame = True
                 elif mode == "custom" and inGame == False:
                     pass
                 elif mode == "nextpage":
@@ -444,7 +467,7 @@ class ShortcutGUI(ctk.CTkToplevel):
     def button_click(self, index):
         if debugMode:
             print("button click", index)
-
+        global page
         for key, value in keymap.items(): # for each item in keymap get key and value
             if list(keymap.keys()).index(key) == index: # if match an index
                 print(f"Key {key} pressed")
@@ -452,8 +475,9 @@ class ShortcutGUI(ctk.CTkToplevel):
                 index = int(value.split(".")[0]) - 2
 
                 if type == "default":
-                    print(f"Starting default task at index {index+2}")
-                    startTask("default", index)
+                    print( index, page, DefaultMissionCount)
+                    print(f"Starting default task at index {index + DefaultMissionCount * page}")
+                    startTask("default", index + DefaultMissionCount * page)
                 elif type == "custom":
                     print(f"Starting custom task at index {index}")
                     self.customtask = EditCustomTaskGUI(self)
@@ -462,7 +486,6 @@ class ShortcutGUI(ctk.CTkToplevel):
                     startTask("multiplayer", index)
                 elif type == "nextpage":
                     print("Next page pressed")
-                    global page
                     page += 1
                     self.nextPage()
                 elif type == "quit":
@@ -493,7 +516,7 @@ class ShortcutGUI(ctk.CTkToplevel):
                 for key, value in keymap.items():
                     if value.split(".")[1] == "default" and index == list(keymap.keys()).index(key):
                         indexBtn.configure(text=f"{index}")
-                        draw.text((10,10), f"{gatherFileNameFPLN(index + DefaultMissionCount * page)} ", font=Arialfont, fill=self.textcolor)
+                        draw.text((10,10), f"{gatherFileNameFPLN(index + DefaultMissionCount * page).replace(".fpl", "")} ", font=Arialfont, fill=self.textcolor)
                         description.configure(text=f"{value}")
                         self.MissionIMG = ctk.CTkImage(light_image=img, size=(200,50)) # convert to ctk image
                         btn.configure(image=self.MissionIMG, text="", command=lambda i=index: self.button_click(i)) # set button image 
@@ -555,6 +578,7 @@ class InstrumentsGUI(ctk.CTkToplevel):
 
     def UpdateInstruments(self):
         # LX CAPTURE
+        hwndString = win32gui.FindWindow(None, "LXSim v9.0.24")
         if hwndString:
             left = int(Positions["LXPreSizeX"]/15+5)
             upper = int(Positions["LXPreSizeY"]/8)
@@ -619,12 +643,89 @@ class InstrumentMirrorGUI(ctk.CTkToplevel):
     def __init__(self):
         super().__init__()
         if debugMode == True:
-            self.geometry(f"{SizeInstrument1X}x{SizeInstrument1Y}+{Instrument1X}+{Instrument1Y}")
+            self.geometry(f"{SizeInstrument2X}x{SizeInstrument2Y}+{Instrument2X}+{Instrument2Y}")
         else:
-            self.geometry(f"{SizeInstrument1X}x{SizeInstrument1Y}+{Instrument1X-1920}+{Instrument1Y}")
+            self.geometry(f"{SizeInstrument2X}x{SizeInstrument2Y}+{Instrument2X-1920}+{Instrument2Y}")
             self.overrideredirect(True)
-        self.title("VEZC Instrument Panel")
+        self.title("VEZC Instrument Panel Mirror")
         self.resizable(False, False)
+
+        self.canvas = tk.Canvas(self, width=SizeInstrument2X, height=SizeInstrument2Y, bg="black", highlightthickness=0)
+        self.canvas.pack(fill="both", expand=True)
+        
+        self.AirspeedBackground = InstrumentsGUI().AirspeedBackground
+        self.AirspeedNeedle = InstrumentsGUI().AirspeedNeedle
+        self.AltitudeBackground = InstrumentsGUI().AltitudeBackground
+        self.AltitudeNeedle = InstrumentsGUI().AltitudeNeedle
+        self.AltitudeNeedle2 = InstrumentsGUI().AltitudeNeedle2
+        self.MechVarioBackground = InstrumentsGUI().MechVarioBackground
+        self.MechVarioNeedle = InstrumentsGUI().MechVarioNeedle
+        self.EvarioBackground = InstrumentsGUI().EvarioBackground
+        self.EvarioNeedle = InstrumentsGUI().EvarioNeedle
+        self.EvarioTextLayer = Image.new("RGBA", (512,512), (0,0,0,0))
+
+        self.LXCapture = Image.new("RGB", (Positions["LXPreSizeX2"], Positions["LXPreSizeY2"]), (0,0,0))
+        self.LXPhoto = ImageTk.PhotoImage(self.LXCapture)
+        self.LXImage = self.canvas.create_image(Positions["LXPreX2"], Positions["LXPreY2"], anchor="nw", image=self.LXPhoto)
+
+        self.Airspeed = Image.new("RGBA", (512,512), (0,0,0,0))
+        self.AirspeedPhoto = ImageTk.PhotoImage(self.Airspeed)
+        self.AirspeedImage = self.canvas.create_image(Positions["AirspeedX2"], Positions["AirspeedY2"], anchor="nw", image=self.AirspeedPhoto)
+
+        self.Altitude = Image.new("RGBA", (512,512), (0,0,0,0))
+        self.AltitudePhoto = ImageTk.PhotoImage(self.Altitude)
+        self.AltitudeImage = self.canvas.create_image(Positions["AltitmeterX2"], Positions["AltitmeterY2"], anchor="nw", image=self.AltitudePhoto)
+
+        self.MechVario = Image.new("RGBA", (512,512), (0,0,0,0))
+        self.MechVarioPhoto = ImageTk.PhotoImage(self.MechVario)
+        self.MechVarioImage = self.canvas.create_image(Positions["MechanicalVarioX2"], Positions["MechanicalVarioY2"], anchor="nw", image=self.MechVarioPhoto)
+
+        self.Evario = Image.new("RGBA", (512,512), (0,0,0,0))
+        self.EvarioPhoto = ImageTk.PhotoImage(self.Evario)
+        self.EvarioImage = self.canvas.create_image(Positions["EvarioX2"], Positions["EvarioY2"], anchor="nw", image=self.EvarioPhoto)
+
+
+    def UpdateInstruments(self):
+        # LX CAPTURE
+        hwndString = win32gui.FindWindow(None, "LXSim v9.0.24")
+        if hwndString:
+            left = int(Positions["LXPreSizeX2"]/15+5)
+            upper = int(Positions["LXPreSizeY2"]/8)
+            width = int(left + 480)
+            height = int(upper + 640)
+            LXImg = ImageGrab.grab(window=hwndString) #capture window
+            self.LXPhoto.paste(LXImg)
+
+        # AIRSPEED
+        AirspeedImg = self.AirspeedNeedle.rotate(self.AirspeedNeedleValue, resample=Image.NEAREST, center=(256,256))
+        self.Airspeed.paste(self.AirspeedBackground)
+        self.Airspeed.paste(AirspeedImg, (0,0), AirspeedImg)
+        self.AirspeedPhoto.paste(self.Airspeed)
+
+        # ALTITUDE
+        AltitudeImg1 = self.AltitudeNeedle.rotate(self.AltitudeNeedleValue, resample=Image.NEAREST, center=(256,256))
+        AltitudeImg2 = self.AltitudeNeedle2.rotate(self.AltitudeNeedleValue/10, resample=Image.NEAREST, center=(256,256))
+        self.Altitude.paste(self.AltitudeBackground)
+        self.Altitude.paste(AltitudeImg1, (0,0), AltitudeImg1)
+        self.Altitude.paste(AltitudeImg2, (0,0), AltitudeImg2)
+        self.AltitudePhoto.paste(self.Altitude)
+
+        # MECHANICAL VARIO
+        MechVarioImg = self.MechVarioNeedle.rotate(self.MechVarioNeedleValue, resample=Image.NEAREST, center=(256,256))
+        self.MechVario.paste(self.MechVarioBackground)
+        self.MechVario.paste(MechVarioImg, (0,0), MechVarioImg)
+        self.MechVarioPhoto.paste(self.MechVario)
+
+        # EVARIO
+        EvarioImg = self.EvarioNeedle.rotate(self.EvarioNeedleValue, resample=Image.NEAREST, center=(256,256))
+        draw = ImageDraw.Draw(self.EvarioTextLayer)
+        draw.rectangle((0, 0, 512, 512), fill=(0, 0, 0, 0))
+        draw.text((256-80,256-70), f"{round((-self.MechVarioNeedleValue-90) * 5/140, 1)} m/s", font=ArialfontSmall, fill=(255,255,255))
+        draw.text((256-80,256), f"{round(self.EvarioIntegrator, 1)} m/s", font=ArialfontSmall, fill=(255,255,255))
+        self.Evario.paste(self.EvarioBackground)
+        self.Evario.paste(EvarioImg, (0,0), EvarioImg)
+        self.Evario.paste(self.EvarioTextLayer, (0,0), self.EvarioTextLayer)
+        self.EvarioPhoto.paste(self.Evario)
 keyboard.hook(keyboardPress)
 
 # start the GUI and main logic loop
