@@ -1,0 +1,63 @@
+{
+    "TitleShortcutGui": "ShortcutGui",
+    "ChildrenShortcutGui": [
+        {"page": 1, "type": "StartTaskDefault", "index": 0, "key": "f1", "image": "MISSION.png", "description": ""},
+        {"page": 1, "type": "StartTaskDefault", "index": 1, "key": "f2", "image": "MISSION.png", "description": ""},
+        {"page": 1, "type": "StartTaskDefault", "index": 2, "key": "f3", "image": "MISSION.png", "description": ""},
+        {"page": 1, "type": "StartTaskDefault", "index": 3, "key": "f4", "image": "MISSION.png", "description": ""},
+        {"page": 1, "type": "StartTaskDefault", "index": 4, "key": "f5", "image": "MISSION.png", "description": ""},
+        {"page": 1, "type": "StartTaskDefault", "index": 5, "key": "f6", "image": "MISSION.png", "description": ""},
+        {"page": 1, "type": "StartTaskDefault", "index": 6, "key": "f7", "image": "MISSION.png", "description": ""},
+        {"page": 1, "type": "StartTaskDefault", "index": 7, "key": "f8", "image": "MISSION.png", "description": ""},
+        {"page": 1, "type": "nextPage", "index": 2, "key": "f9", "image": "CUSTOMMISSION.png", "description": "next page"},
+        {"page": 1, "type": "quitGame", "index": 0, "key": "f10", "image": "CUSTOMMISSION.png", "description": "quits condor"},
+        {"page": 1, "type": "customTask", "index": 0, "key": "f11", "image": "CUSTOMMISSION.png", "description": "custom task"},
+
+        {"page": 2, "type": "StartTaskDefault", "index": 8, "key": "f1", "image": "MISSION.png", "description": ""},
+        {"page": 2, "type": "StartTaskDefault", "index": 9, "key": "f2", "image": "MISSION.png", "description": ""},
+        {"page": 2, "type": "StartTaskDefault", "index": 10, "key": "f3", "image": "MISSION.png", "description": ""},
+        {"page": 2, "type": "StartTaskDefault", "index": 11, "key": "f4", "image": "MISSION.png", "description": ""},
+        {"page": 2, "type": "StartTaskDefault", "index": 12, "key": "f5", "image": "MISSION.png", "description": ""},
+        {"page": 2, "type": "StartTaskDefault", "index": 13, "key": "f6", "image": "MISSION.png", "description": ""},
+        {"page": 2, "type": "StartTaskDefault", "index": 14, "key": "f7", "image": "MISSION.png", "description": ""},
+        {"page": 2, "type": "StartTaskDefault", "index": 15, "key": "f8", "image": "MISSION.png", "description": ""},
+        {"page": 2, "type": "nextPage", "index": 1, "key": "f9", "image": "CUSTOMMISSION.png", "description": "next page"},
+        {"page": 2, "type": "quitGame", "index": 0, "key": "f10", "image": "CUSTOMMISSION.png", "description": "quits condor"},
+        {"page": 2, "type": "customTask", "index": 0, "key": "f11", "image": "CUSTOMMISSION.png", "description": "custom task"},
+
+        {"page": 5, "type": "action 1", "index": 8, "key": "f1", "image": "MULTIPLAYERMISSION.png", "description": ""},
+        {"page": 5, "type": "action 2", "index": 9, "key": "f2", "image": "MULTIPLAYERMISSION.png", "description": ""},
+        {"page": 5, "type": "action 3", "index": 10, "key": "f3", "image": "MULTIPLAYERMISSION.png", "description": ""},
+        {"page": 5, "type": "action 4", "index": 11, "key": "f4", "image": "MULTIPLAYERMISSION.png", "description": ""},
+        {"page": 5, "type": "action 5", "index": 12, "key": "f5", "image": "MISSION.png", "description": ""},
+        {"page": 5, "type": "action 6", "index": 13, "key": "f6", "image": "MISSION.png", "description": ""},
+        {"page": 5, "type": "action 7", "index": 14, "key": "f7", "image": "MISSION.png", "description": ""},
+        {"page": 5, "type": "redirect-Index 6", "index": 6, "key": "f8", "image": "MISSION.png", "description": ""},
+        {"page": 5, "type": "nextPage", "index": 1, "key": "f9", "image": "CUSTOMMISSION.png", "description": "back to home page"},
+        {"page": 5, "type": "quitGame", "index": 0, "key": "f10", "image": "CUSTOMMISSION.png", "description": "quits condor"}
+    ],
+    "InstrumentPositions": {
+        "AirspeedX": -20,
+        "AirspeedY": 0,
+        "AltimeterX": -20,
+        "AltimeterY": 0,
+        "VariometerX": -20,
+        "VariometerY": 0,
+        "CompassX": -20,
+        "CompassY": 0,
+        "LXPostScale1": 0.1,
+        "LXPostScale2": 0.1
+    },
+    "instrumentPositionsMirror": {
+        "AirspeedX": -20,
+        "AirspeedY": 0,
+        "AltimeterX": -20,
+        "AltimeterY": 0,
+        "VariometerX": -20,
+        "VariometerY": 0,
+        "CompassX": -20,
+        "CompassY": 0,
+        "LXPostScale1": 0.1,
+        "LXPostScale2": 0.1
+    }
+}
